@@ -1,5 +1,12 @@
 # nostr-dev
 
+```text
+                 __             __        
+  ___  ___  ___ / /____________/ /__ _  __
+ / _ \/ _ \(_-</ __/ __/___/ _  / -_) |/ /
+/_//_/\___/___/\__/_/      \_,_/\__/|___/ 
+```
+
 Developer tooling for Nostr workflows: local key management, relay health checks, note
 publishing, event querying, and GitHub-to-Nostr activity sync from the command line.
 
