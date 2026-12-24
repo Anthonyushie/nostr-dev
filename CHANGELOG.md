@@ -25,9 +25,14 @@ Fresh installs of 1.0.0 stopped working when `nostr-sdk` 0.45 came out: `publish
 - Square brackets in notes and GitHub titles are shown as written. Before, `[owner/repo]` vanished
   and `[/b]` crashed the command.
 - `keygen --force` and `import --force` keep the old secret until the new one is stored.
+- Log lines go to stderr, so they no longer mix with output that you redirect or pipe.
+- Unexpected errors print one line. The full traceback goes to the log file, and to the terminal
+  only with `--debug`.
 
 ### Added
 
+- `github digest` lists the pull requests merged and the releases published in a period as Markdown,
+  most discussed first. It is meant as a first draft for a meetup agenda.
 - Published GitHub notes include a link to the pull request, issue, or release.
 - `sync` publishes at most 20 notes per repository each run (`NOSTR_DEV_MAX_NOTES_PER_REPO`).
 - `relay add` accepts `ws://` for local relays.

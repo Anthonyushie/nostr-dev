@@ -1,5 +1,9 @@
 # nostr-dev
 
+[![CI](https://github.com/Anthonyushie/nostr-dev/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Anthonyushie/nostr-dev/actions/workflows/ci.yml)
+[![PyPI](https://img.shields.io/pypi/v/nostr-dev)](https://pypi.org/project/nostr-dev/)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue)](https://github.com/Anthonyushie/nostr-dev/blob/main/LICENSE)
+
 ```text
                  __             __        
   ___  ___  ___ / /____________/ /__ _  __
@@ -7,10 +11,15 @@
 /_//_/\___/___/\__/_/      \_,_/\__/|___/ 
 ```
 
-Developer tooling for Nostr workflows: local key management, relay health checks, note
-publishing, event querying, and GitHub-to-Nostr activity sync from the command line.
+Command-line tools for developers who work with Nostr and GitHub:
 
-PyPI: https://pypi.org/project/nostr-dev/
+- **Nostr:** manage a key, check relays, publish notes, and query events.
+- **GitHub to Nostr:** watch repositories, and publish their new pull requests, issues, and releases
+  as notes.
+- **Meetup agendas:** list what repositories merged and released as Markdown, most discussed first.
+
+Keys and tokens stay on your computer, in the OS keychain where there is one. Activity from private
+repositories is never published.
 
 ## Install
 
@@ -87,21 +96,22 @@ uv run nostr-dev --help
 | `nostr-dev whoami` | Show the active npub. |
 | `nostr-dev relay add URL` | Add a `wss://` relay, or a `ws://` relay on this computer. |
 | `nostr-dev relay list` | List configured relays. |
-| `nostr-dev relay ping [URL]` | Ping one relay or all active relays and record latency. |
+| `nostr-dev relay ping [URL] [--timeout SECONDS]` | Ping one relay or all active relays and record latency. |
 | `nostr-dev relay remove URL [--yes]` | Remove a relay. |
-| `nostr-dev publish "CONTENT"` | Publish a NIP-01 kind:1 note to all active relays. |
-| `nostr-dev events [--author NPUB] [--kind K] [--limit N]` | Query active relays and print matching events. |
+| `nostr-dev publish "CONTENT" [--timeout SECONDS]` | Publish a NIP-01 kind:1 note to all active relays. |
+| `nostr-dev events [--author NPUB] [--kind K] [--limit N] [--timeout SECONDS]` | Query active relays and print matching events. |
 | `nostr-dev github login` | Validate and store a GitHub PAT. Reads `GITHUB_TOKEN` when set. |
 | `nostr-dev github watch OWNER/REPO` | Validate and watch a GitHub repository. |
 | `nostr-dev github list` | List watched repositories. |
 | `nostr-dev github sync` | Fetch PRs, releases, and issues opened since you started watching, save new events, and publish them to Nostr when relays and a key are configured. Private repos are never published. |
 | `nostr-dev github inbox [--all]` | Show locally stored GitHub events, unpublished by default. |
 | `nostr-dev github opportunities [--label LABEL] [--repo OWNER/REPO]` | Live query for labeled open issues across watched repos. Does not publish or store notifications. |
+| `nostr-dev github digest [--since DATE] [--until DATE] [--repo OWNER/REPO] [--limit N] [--output FILE]` | List merged pull requests and new releases as Markdown, for a meetup agenda. Does not publish anything. |
 | `nostr-dev github daemon` | Run scheduled GitHub sync using APScheduler and the configured sync interval. |
 
-## Demo Walkthrough
+## Walkthrough
 
-### Day 1: Nostr toolkit
+### Nostr toolkit
 
 ```console
 $ nostr-dev keygen
@@ -144,10 +154,15 @@ $ nostr-dev events --author npub1vwpkjqgdl6k6autnc7wmfdmmuf9 --kind 1 --limit 5
 +-----------------------------------------------------------------------------+
 ```
 
-### Day 2: GitHub workflows
+### GitHub workflows
+
+`github login` asks for a GitHub personal access token. A
+[fine-grained token](https://github.com/settings/personal-access-tokens) that only reads public
+repositories is enough, unless you want to watch private ones.
 
 ```console
-$ GITHUB_TOKEN=github_pat_redacted nostr-dev github login
+$ nostr-dev github login
+GitHub personal access token:
 Authenticated as octocat
 
 $ nostr-dev github watch bitcoin/bitcoin
@@ -155,9 +170,14 @@ Watching bitcoin/bitcoin
 
 $ nostr-dev github watch rust-nostr/nostr
 Watching rust-nostr/nostr
+```
 
+`github sync` covers what is opened or released after you start watching, so the first run usually
+finds nothing. A day later:
+
+```console
 $ nostr-dev github sync
-3 new events found, 3 published to Nostr
+2 new events found, 2 published to Nostr
 
 $ nostr-dev github inbox --all
                                 GitHub Inbox
@@ -196,6 +216,41 @@ scheduler jobs in the same SQLite database.
 
 On a server without an OS keychain, set `NOSTR_DEV_SECRETS_PASSPHRASE` so the daemon can unlock
 the encrypted secrets file without a prompt.
+
+### Build a meetup agenda
+
+`github digest` lists what your watched repositories merged and released, with the most discussed
+pull requests first. It gives meetups like BitDevs a first draft of the agenda to edit:
+
+```console
+$ nostr-dev github digest --repo lightningnetwork/lnd --since 2026-11-24 --output agenda.md
+Reading lightningnetwork/lnd...
+Wrote agenda.md
+```
+
+```markdown
+# GitHub digest: 24 November 2026 to 24 December 2026
+
+## Pull requests
+
+### [lightningnetwork/lnd](https://github.com/lightningnetwork/lnd)
+
+Top 10 of [155 merged](https://github.com/lightningnetwork/lnd/pulls?q=...), by comments:
+
+- [Remote signer: harden signing and stream lifecycle](https://github.com/lightningnetwork/lnd/pull/11529) (#11529, 174 comments)
+- [\[1/3\] aux revocation: add deterministic HTLCs](https://github.com/lightningnetwork/lnd/pull/11094) (#11094, 112 comments)
+- ...
+```
+
+- It covers the last 30 days unless you set `--since` and `--until`. Dates are in UTC, and both days
+  are included.
+- `--repo` covers a repository without watching it. Repeat it for more than one.
+- Comment counts include review comments.
+- Private repositories are left out.
+- `--output` never replaces an existing file. On Windows, use it instead of `>`, which can garble
+  symbols in titles.
+- Only each repository's latest 100 releases are checked, so a digest of a period long ago can miss
+  some.
 
 ## Configuration
 
@@ -264,3 +319,7 @@ The local relay is exposed at `ws://127.0.0.1:7777`. Override it with
 - HSM-grade secret storage for the encrypted-file backend.
 - Running a production Nostr relay.
 - Replacing GitHub notification systems; sync is intentionally small and explicit.
+
+## License
+
+`nostr-dev` is released under the [MIT License](https://github.com/Anthonyushie/nostr-dev/blob/main/LICENSE).

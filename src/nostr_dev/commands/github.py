@@ -5,7 +5,9 @@ from __future__ import annotations
 import asyncio
 import getpass
 import os
-from datetime import UTC, datetime, timedelta
+import sys
+from datetime import UTC, date, datetime, timedelta
+from pathlib import Path
 from typing import Annotated, cast
 
 import structlog
@@ -15,11 +17,12 @@ from rich.table import Table
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlmodel import Session, col, select
 
-from nostr_dev.commands.common import handle_command_errors, managed_session
+from nostr_dev.commands.common import err_console, handle_command_errors, managed_session
 from nostr_dev.config import load_config
 from nostr_dev.exceptions import ConfigError, GitHubAPIError, SecretStoreError
 from nostr_dev.models import GitHubEvent, Key, Notification, Relay, WatchedRepo
 from nostr_dev.secrets import get_secret_store
+from nostr_dev.services.digest import RepoDigest, render_digest
 from nostr_dev.services.github import (
     GITHUB_TOKEN_SECRET_KEY,
     GitHubClient,
@@ -42,6 +45,7 @@ github_app = typer.Typer(
     no_args_is_help=True,
 )
 PUBLISH_RETRY_WINDOW = timedelta(days=7)
+DIGEST_PERIOD = timedelta(days=30)
 
 console = Console(markup=False)
 _managed_session = managed_session
@@ -65,6 +69,16 @@ class OpportunitiesSummary:
 
     def __init__(self) -> None:
         self.issues: list[GitHubOpportunityIssue] = []
+        self.failed_repos: list[str] = []
+
+
+class DigestSummary:
+    """Summary of a GitHub digest run."""
+
+    def __init__(self) -> None:
+        self.repos: list[RepoDigest] = []
+        self.quiet_repos: list[str] = []
+        self.private_repos: list[str] = []
         self.failed_repos: list[str] = []
 
 
@@ -173,6 +187,59 @@ def opportunities(
         watched_repos = _select_opportunity_repos(session, repo_slug)
     summary = asyncio.run(_run_opportunities(token, watched_repos, selected_labels))
     _print_opportunities(summary)
+
+
+@github_app.command("digest")
+@handle_command_errors
+def digest(
+    since: Annotated[
+        datetime | None,
+        typer.Option(
+            "--since",
+            formats=["%Y-%m-%d"],
+            help="First day to cover, in UTC. Defaults to 30 days before the last day.",
+        ),
+    ] = None,
+    until: Annotated[
+        datetime | None,
+        typer.Option(
+            "--until",
+            formats=["%Y-%m-%d"],
+            help="Last day to cover, in UTC. Defaults to today.",
+        ),
+    ] = None,
+    repo_slugs: Annotated[
+        list[str] | None,
+        typer.Option(
+            "--repo",
+            "-r",
+            help="Cover this owner/repo instead of your watched ones. Repeat for more.",
+        ),
+    ] = None,
+    limit: Annotated[
+        int,
+        typer.Option("--limit", min=1, max=100, help="Most pull requests to list per repository."),
+    ] = 10,
+    output: Annotated[
+        Path | None,
+        typer.Option("--output", "-o", help="Write to a new file instead of the terminal."),
+    ] = None,
+) -> None:
+    """List merged pull requests and new releases as Markdown; does not publish anything."""
+    end = until.date() if until else datetime.now(UTC).date()
+    start = since.date() if since else end - DIGEST_PERIOD
+    if start > end:
+        raise ConfigError("--since must not be later than --until.")
+    if output is not None and output.exists():
+        raise ConfigError(f"{output} already exists. Choose another name, or delete it first.")
+
+    token = _get_stored_token()
+    summary = asyncio.run(_run_digest(token, _digest_repos(repo_slugs), start, end, limit))
+    if summary.repos:
+        _write_digest(render_digest(summary.repos, start, end), output)
+    _print_digest_notes(summary)
+    if summary.failed_repos and not summary.repos:
+        raise typer.Exit(1)
 
 
 @github_app.command("daemon")
@@ -381,6 +448,69 @@ async def _run_opportunities(
     return summary
 
 
+def _digest_repos(repo_slugs: list[str] | None) -> list[tuple[str, str]]:
+    if repo_slugs:
+        return [_parse_repo_slug(repo_slug) for repo_slug in repo_slugs]
+    with _managed_session() as session:
+        repos = [(repo.owner, repo.repo) for repo in _list_watched_repos(session)]
+    if not repos:
+        raise ConfigError(
+            "No watched GitHub repositories. Run `nostr-dev github watch owner/repo`, "
+            "or pass --repo owner/repo."
+        )
+    return repos
+
+
+async def _run_digest(
+    token: str,
+    repos: list[tuple[str, str]],
+    start: date,
+    end: date,
+    limit: int,
+) -> DigestSummary:
+    config = load_config()
+    client = GitHubClient(token, base_url=config.github_api_base_url)
+    summary = DigestSummary()
+    for owner, repo in repos:
+        repo_slug = f"{owner}/{repo}"
+        err_console.print(f"Reading {repo_slug}...")
+        try:
+            repository = await client.get_repo(owner, repo)
+            if repository.private:
+                summary.private_repos.append(repository.full_name)
+                continue
+            merged_count, pull_requests = await client.fetch_most_discussed_pull_requests(
+                repository.owner, repository.repo, start, end, limit
+            )
+            releases = await client.fetch_releases_between(
+                repository.owner, repository.repo, start, end
+            )
+        except GitHubAPIError as exc:
+            logger.debug("github_digest_repo_failed", repo=repo_slug, error=str(exc))
+            summary.failed_repos.append(f"{repo_slug}: {exc}")
+            continue
+        if pull_requests or releases:
+            summary.repos.append(
+                RepoDigest(repository.full_name, merged_count, pull_requests, releases)
+            )
+        else:
+            summary.quiet_repos.append(repository.full_name)
+    return summary
+
+
+def _write_digest(markdown: str, output: Path | None) -> None:
+    if output is None:
+        # On Windows, redirected text uses a legacy encoding that can't hold every title.
+        typer.echo(markdown if sys.stdout.isatty() else markdown.encode("utf-8"), nl=False)
+        return
+    try:
+        with output.open("x", encoding="utf-8", newline="\n") as digest_file:
+            digest_file.write(markdown)
+    except OSError as exc:
+        raise ConfigError(f"Could not write {output}: {exc.strerror}.") from exc
+    err_console.print(f"Wrote {output}", style="green")
+
+
 def _read_token() -> str:
     token = os.environ.get("GITHUB_TOKEN")
     if token is None:
@@ -521,6 +651,23 @@ def _print_inbox(events: list[GitHubEvent]) -> None:
             event.created_at.isoformat(timespec="seconds"),
         )
     console.print(table)
+
+
+def _print_digest_notes(summary: DigestSummary) -> None:
+    if summary.quiet_repos:
+        err_console.print(
+            f"Nothing merged or released: {', '.join(summary.quiet_repos)}",
+            style="yellow",
+        )
+    if summary.private_repos:
+        err_console.print(
+            f"Private, left out: {', '.join(summary.private_repos)}",
+            style="yellow",
+        )
+    if summary.failed_repos:
+        err_console.print("Repos with digest errors:", style="yellow")
+        for failed_repo in summary.failed_repos:
+            err_console.print(f"- {failed_repo}", style="yellow")
 
 
 def _print_opportunities(summary: OpportunitiesSummary) -> None:

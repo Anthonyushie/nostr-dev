@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import asyncio
-import unicodedata
 from datetime import UTC, datetime
 
 import typer
@@ -17,6 +16,7 @@ from nostr_dev.exceptions import ConfigError
 from nostr_dev.models import Relay
 from nostr_dev.services.nostr import NostrEventSummary, build_subscription_filter, summarize_event
 from nostr_dev.services.relay import RelayPool
+from nostr_dev.utils.text import single_line
 
 console = Console(markup=False)
 _managed_session = managed_session
@@ -72,13 +72,7 @@ def _print_events(event_summaries: list[NostrEventSummary]) -> None:
 
 
 def _preview(content: str, max_length: int = 80) -> str:
-    # Drop control characters so a note can't send escape codes to the reader's terminal.
-    visible = "".join(
-        character
-        for character in content
-        if character.isspace() or unicodedata.category(character) != "Cc"
-    )
-    normalized = " ".join(visible.split())
+    normalized = single_line(content)
     if len(normalized) <= max_length:
         return normalized
     return f"{normalized[: max_length - 1]}..."
