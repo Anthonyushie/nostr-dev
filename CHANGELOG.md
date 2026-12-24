@@ -4,6 +4,11 @@ All notable changes to this project will be documented here.
 
 ## Unreleased
 
+### Added
+
+- `github digest` lists the pull requests merged and the releases published in a period as Markdown,
+  most discussed first. It is meant as a first draft for a meetup agenda.
+
 ### Fixed
 
 - Log lines go to stderr, so they no longer mix with output that you redirect or pipe.

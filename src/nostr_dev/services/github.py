@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import asyncio
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime, time
 from typing import Any
 
 import httpx
@@ -15,6 +15,7 @@ from nostr_dev.exceptions import GitHubAPIError, GitHubRateLimitError
 GITHUB_TOKEN_SECRET_KEY = "github_token"
 LOW_RATE_LIMIT_THRESHOLD = 10
 DEFAULT_OPPORTUNITY_LABELS = ("good first issue", "help wanted")
+MAX_CONCURRENT_REQUESTS = 10
 
 logger = structlog.get_logger(__name__)
 
@@ -46,6 +47,26 @@ class GitHubOpportunityIssue:
     title: str
     url: str
     labels: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class MergedPullRequest:
+    """Merged GitHub pull request and how much it was discussed."""
+
+    number: int
+    title: str
+    url: str
+    comments: int
+
+
+@dataclass(frozen=True)
+class PublishedRelease:
+    """Published GitHub release."""
+
+    name: str
+    url: str
+    published_on: date
+    prerelease: bool
 
 
 class GitHubClient:
@@ -178,6 +199,89 @@ class GitHubClient:
             if "pull_request" not in item
             and _parse_github_datetime(item.get("created_at")) >= since
         ]
+
+    async def fetch_most_discussed_pull_requests(
+        self,
+        owner: str,
+        repo: str,
+        start: date,
+        end: date,
+        limit: int,
+    ) -> tuple[int, list[MergedPullRequest]]:
+        """Count the pull requests merged in a period and fetch the most discussed ones."""
+        response = await self._request(
+            "GET",
+            "/search/issues",
+            params={
+                "q": f"repo:{owner}/{repo} is:pr is:merged merged:{start}..{end}",
+                "sort": "comments",
+                "order": "desc",
+                "per_page": str(limit),
+            },
+        )
+        self._raise_for_fetch_error(response, owner, repo, "merged pull requests")
+        items = _json_search_items(response)
+        data = response.json()
+        if data.get("incomplete_results"):
+            raise GitHubAPIError(f"GitHub's search ran out of time for {owner}/{repo}. Try again.")
+        numbers = [item["number"] for item in items if isinstance(item.get("number"), int)]
+        total = data.get("total_count")
+        if not isinstance(total, int) or len(numbers) != len(items):
+            raise GitHubAPIError(f"GitHub search response was invalid: {owner}/{repo}.")
+
+        slots = asyncio.Semaphore(MAX_CONCURRENT_REQUESTS)
+        pull_requests = await asyncio.gather(
+            *(self._fetch_merged_pull_request(owner, repo, number, slots) for number in numbers)
+        )
+        return total, sorted(pull_requests, key=lambda item: item.comments, reverse=True)
+
+    async def _fetch_merged_pull_request(
+        self,
+        owner: str,
+        repo: str,
+        number: int,
+        slots: asyncio.Semaphore,
+    ) -> MergedPullRequest:
+        # Search results leave out review comments, which are most of the discussion.
+        async with slots:
+            response = await self._request("GET", f"/repos/{owner}/{repo}/pulls/{number}")
+        self._raise_for_fetch_error(response, owner, repo, f"pull request #{number}")
+        data = response.json()
+        try:
+            return MergedPullRequest(
+                number=number,
+                title=str(data["title"]),
+                url=str(data["html_url"]),
+                comments=int(data["comments"]) + int(data["review_comments"]),
+            )
+        except (KeyError, TypeError, ValueError) as exc:
+            raise GitHubAPIError(
+                f"GitHub pull request response was invalid: {owner}/{repo}#{number}."
+            ) from exc
+
+    async def fetch_releases_between(
+        self,
+        owner: str,
+        repo: str,
+        start: date,
+        end: date,
+    ) -> list[PublishedRelease]:
+        """Fetch the releases published in a period, newest first."""
+        since = datetime.combine(start, time.min, tzinfo=UTC)
+        releases = [
+            PublishedRelease(
+                name=str(item.get("name") or item.get("tag_name") or "release"),
+                url=str(item.get("html_url")),
+                published_on=_parse_github_datetime(item.get("published_at")).date(),
+                prerelease=bool(item.get("prerelease")),
+            )
+            for item in await self.fetch_recent_releases(owner, repo, since)
+        ]
+        return sorted(
+            (release for release in releases if release.published_on <= end),
+            key=lambda release: release.published_on,
+            reverse=True,
+        )
 
     async def fetch_open_issues_by_labels(
         self,

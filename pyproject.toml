@@ -44,6 +44,7 @@ nostr-dev = "nostr_dev.cli:app"
 
 [dependency-groups]
 dev = [
+    "markdown-it-py",
     "mypy",
     "pre-commit",
     "pytest",
