@@ -2,8 +2,10 @@ import asyncio
 from datetime import timedelta
 from typing import Any
 
+import pytest
 from nostr_sdk import Event, Filter, RelayUrl, ReqTarget, SendEventTarget
 
+from nostr_dev.exceptions import RelayConnectionError
 from nostr_dev.services.nostr import build_text_note_event, generate_keypair
 from nostr_dev.services.relay import PublishStatus, RelayPool
 
@@ -86,3 +88,27 @@ def test_subscribe_deduplicates_events_across_relays() -> None:
 
     assert {event.id().to_hex() for event in events} == {first.id().to_hex(), second.id().to_hex()}
     assert len(events) == 2
+
+
+class UnreachableClient(FakeClient):
+    async def try_connect(self, _timeout: timedelta) -> Any:
+        return FakeOutput(failed={"relay": "connection refused"})
+
+
+def test_subscribe_keeps_events_when_one_relay_is_down() -> None:
+    event = build_text_note_event("hello", [], generate_keypair().nsec)
+    clients = iter([FakeClient([event]), UnreachableClient()])
+    pool = RelayPool(client_factory=lambda: next(clients), max_retries=0)
+
+    events = asyncio.run(
+        pool.subscribe(Filter(), ["wss://relay-one.example", "wss://relay-two.example"], 1)
+    )
+
+    assert [found.id().to_hex() for found in events] == [event.id().to_hex()]
+
+
+def test_subscribe_raises_when_every_relay_is_down() -> None:
+    pool = RelayPool(client_factory=UnreachableClient, max_retries=0)
+
+    with pytest.raises(RelayConnectionError, match="wss://relay.example: connection refused"):
+        asyncio.run(pool.subscribe(Filter(), ["wss://relay.example"], 1))

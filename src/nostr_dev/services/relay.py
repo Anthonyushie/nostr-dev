@@ -11,7 +11,12 @@ from enum import StrEnum
 from time import perf_counter
 from typing import Any, Protocol
 
+import structlog
 from nostr_sdk import Client, Event, Filter, RelayUrl, ReqTarget, SendEventTarget
+
+from nostr_dev.exceptions import RelayConnectionError
+
+logger = structlog.get_logger(__name__)
 
 
 class PingStatus(StrEnum):
@@ -140,14 +145,28 @@ class RelayPool:
         relay_urls: Iterable[str],
         timeout: float,
     ) -> list[Event]:
-        """Fetch and de-duplicate events from relays."""
+        """Fetch and de-duplicate events from relays.
+
+        Raises RelayConnectionError when no relay could be read, and logs partial failures.
+        """
+        urls = list(relay_urls)
         per_relay_results = await asyncio.gather(
-            *(self._subscribe_one(subscription_filter, url, timeout) for url in relay_urls)
+            *(self._subscribe_one(subscription_filter, url, timeout) for url in urls),
+            return_exceptions=True,
         )
         deduped: dict[str, Event] = {}
-        for events in per_relay_results:
-            for event in events:
+        failures: dict[str, str] = {}
+        for url, result in zip(urls, per_relay_results, strict=True):
+            if isinstance(result, BaseException):
+                failures[url] = str(result)
+                continue
+            for event in result:
                 deduped[event.id().to_hex()] = event
+        if failures and len(failures) == len(urls):
+            details = "; ".join(f"{url}: {error}" for url, error in failures.items())
+            raise RelayConnectionError(f"Could not read from any relay. {details}")
+        for url, error in failures.items():
+            logger.warning("relay_query_failed", relay=url, error=error)
         return sorted(
             deduped.values(),
             key=lambda event: event.created_at().as_secs(),
@@ -160,11 +179,15 @@ class RelayPool:
         url: str,
         timeout: float,
     ) -> list[Event]:
-        relay_url = RelayUrl.parse(url)
         client = self.client_factory()
         try:
+            relay_url = RelayUrl.parse(url)
             await client.add_relay(relay_url)
-            await client.try_connect(timedelta(seconds=timeout))
+            connect_output = await client.try_connect(timedelta(seconds=timeout))
+            if not getattr(connect_output, "success", None):
+                raise RelayConnectionError(
+                    _failure_message(getattr(connect_output, "failed", None))
+                )
             events = await asyncio.wait_for(
                 client.fetch_events(
                     ReqTarget.single(relay_url, [subscription_filter]),
@@ -173,10 +196,8 @@ class RelayPool:
                 timeout=timeout + 0.5,
             )
             return list(events)
-        except TimeoutError:
-            return []
-        except Exception:
-            return []
+        except TimeoutError as exc:
+            raise RelayConnectionError("timed out") from exc
         finally:
             await _disconnect_client(client)
 
