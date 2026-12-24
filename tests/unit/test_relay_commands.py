@@ -1,5 +1,6 @@
 from pathlib import Path
 
+import pytest
 from typer.testing import CliRunner
 
 from nostr_dev.cli import app
@@ -22,6 +23,28 @@ def test_relay_add_rejects_duplicate_cleanly(tmp_path: Path, monkeypatch) -> Non
     assert duplicate.exit_code == 1
     assert "Relay already exists" in duplicate.stderr
     assert "Traceback" not in duplicate.stderr
+
+
+@pytest.mark.parametrize("url", ["ws://127.0.0.1:7777", "ws://localhost:7777", "ws://[::1]:7777"])
+def test_relay_add_accepts_local_ws_relays(url: str, tmp_path: Path, monkeypatch) -> None:
+    prepare_temp_home(tmp_path, monkeypatch)
+
+    result = CliRunner().invoke(app, ["relay", "add", url])
+
+    assert result.exit_code == 0
+    assert url in result.stdout
+
+
+@pytest.mark.parametrize("url", ["ws://relay.example", "ws://localhost.example", "wss://", "ws://"])
+def test_relay_add_rejects_insecure_or_incomplete_urls(
+    url: str, tmp_path: Path, monkeypatch
+) -> None:
+    prepare_temp_home(tmp_path, monkeypatch)
+
+    result = CliRunner().invoke(app, ["relay", "add", url])
+
+    assert result.exit_code == 1
+    assert "wss:// URL" in result.stderr
 
 
 def test_relay_list_empty_table_does_not_error(tmp_path: Path, monkeypatch) -> None:

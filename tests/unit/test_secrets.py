@@ -47,3 +47,16 @@ def test_secret_store_factory_falls_back_when_keyring_unavailable(
     store.delete("api-token")
     assert store.get("api-token") is None
     assert "OS keychain is unavailable" in capsys.readouterr().err
+
+
+def test_passphrase_from_environment_skips_the_prompt(tmp_path: Path, monkeypatch) -> None:
+    def fail_on_prompt(_prompt: str) -> str:
+        raise AssertionError("prompted for a passphrase")
+
+    monkeypatch.setattr("nostr_dev.secrets.getpass.getpass", fail_on_prompt)
+    monkeypatch.setenv("NOSTR_DEV_SECRETS_PASSPHRASE", "correct horse battery staple")
+
+    EncryptedFileSecretStore(path=tmp_path / "secrets.enc").set("github-token", "ghp_secret")
+
+    reopened = EncryptedFileSecretStore(path=tmp_path / "secrets.enc")
+    assert reopened.get("github-token") == "ghp_secret"

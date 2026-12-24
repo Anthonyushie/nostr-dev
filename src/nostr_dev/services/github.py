@@ -34,6 +34,7 @@ class GitHubRepository:
     repo: str
     full_name: str
     html_url: str
+    private: bool
 
 
 @dataclass(frozen=True)
@@ -101,6 +102,8 @@ class GitHubClient:
             repo=repo_name,
             full_name=full_name,
             html_url=html_url,
+            # A note on a relay can't be taken back, so a missing flag counts as private.
+            private=data.get("private") is not False,
         )
 
     async def fetch_recent_pull_requests(
@@ -109,13 +112,13 @@ class GitHubClient:
         repo: str,
         since: datetime,
     ) -> list[dict[str, Any]]:
-        """Fetch recently updated pull requests for a repository."""
+        """Fetch pull requests opened since a point in time."""
         response = await self._request(
             "GET",
             f"/repos/{owner}/{repo}/pulls",
             params={
                 "state": "all",
-                "sort": "updated",
+                "sort": "created",
                 "direction": "desc",
                 "per_page": "100",
             },
@@ -125,7 +128,7 @@ class GitHubClient:
         return [
             item
             for item in _json_list(response)
-            if _parse_github_datetime(item.get("updated_at")) >= since
+            if _parse_github_datetime(item.get("created_at")) >= since
         ]
 
     async def fetch_recent_releases(
@@ -134,7 +137,7 @@ class GitHubClient:
         repo: str,
         since: datetime,
     ) -> list[dict[str, Any]]:
-        """Fetch recently published releases for a repository."""
+        """Fetch releases published since a point in time, leaving out drafts."""
         response = await self._request(
             "GET",
             f"/repos/{owner}/{repo}/releases",
@@ -145,7 +148,8 @@ class GitHubClient:
         return [
             item
             for item in _json_list(response)
-            if _parse_github_datetime(item.get("published_at") or item.get("created_at")) >= since
+            if not item.get("draft")
+            and _parse_github_datetime(item.get("published_at") or item.get("created_at")) >= since
         ]
 
     async def fetch_recent_issues(
@@ -154,20 +158,26 @@ class GitHubClient:
         repo: str,
         since: datetime,
     ) -> list[dict[str, Any]]:
-        """Fetch recently updated non-PR issues for a repository."""
+        """Fetch non-PR issues opened since a point in time."""
+        since = _as_utc(since)
         response = await self._request(
             "GET",
             f"/repos/{owner}/{repo}/issues",
             params={
                 "state": "all",
-                "since": since.astimezone(UTC).isoformat().replace("+00:00", "Z"),
-                "sort": "updated",
+                "since": since.isoformat().replace("+00:00", "Z"),
+                "sort": "created",
                 "direction": "desc",
                 "per_page": "100",
             },
         )
         self._raise_for_fetch_error(response, owner, repo, "issues")
-        return [item for item in _json_list(response) if "pull_request" not in item]
+        return [
+            item
+            for item in _json_list(response)
+            if "pull_request" not in item
+            and _parse_github_datetime(item.get("created_at")) >= since
+        ]
 
     async def fetch_open_issues_by_labels(
         self,

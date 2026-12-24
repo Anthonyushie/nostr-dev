@@ -43,6 +43,7 @@ class AppConfig(BaseSettings):
     log_dir: Path = Field(default_factory=default_log_dir)
     github_api_base_url: str = "https://api.github.com"
     sync_interval_seconds: int = 900
+    max_notes_per_repo: int = Field(default=20, ge=0)
     opportunity_labels: list[str] = Field(
         default_factory=lambda: ["good first issue", "help wanted"]
     )

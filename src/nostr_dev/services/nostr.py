@@ -61,7 +61,7 @@ def build_text_note_event(
     try:
         keys = Keys.parse(nsec.strip())
         parsed_tags = [Tag.parse(tag) for tag in tags]
-        return EventBuilder.text_note(content).tags(parsed_tags).sign_with_keys(keys)
+        return EventBuilder(Kind(1), content).tags(parsed_tags).finalize(keys)
     except ConfigError:
         raise
     except Exception as exc:

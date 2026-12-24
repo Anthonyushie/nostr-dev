@@ -16,7 +16,7 @@ from nostr_dev.models import Key
 from nostr_dev.secrets import SecretStore, get_secret_store
 from nostr_dev.services.nostr import NostrKeyPair, generate_keypair, import_keypair
 
-console = Console()
+console = Console(markup=False)
 _managed_session = managed_session
 
 
@@ -89,31 +89,29 @@ def _store_keypair(
     if existing_keys and not force:
         raise ConfigError("A Nostr key already exists. Re-run with --force to replace it.")
 
-    if force:
-        for key in existing_keys:
-            secret_store.delete(key.npub)
-            session.delete(key)
-        session.flush()
-
+    # The old secret can't be recovered, so it goes last, once the new key is safely stored.
+    replaced_npubs = {key.npub for key in existing_keys}
     key = Key(npub=keypair.npub, created_at=datetime.now(UTC))
     try:
         secret_store.set(keypair.npub, keypair.nsec)
+        for existing_key in existing_keys:
+            session.delete(existing_key)
+        session.flush()
         session.add(key)
         session.commit()
         session.refresh(key)
-    except IntegrityError as exc:
+    except Exception as exc:
         session.rollback()
-        secret_store.delete(keypair.npub)
-        raise ConfigError("A Nostr key with this npub already exists.") from exc
-    except SQLAlchemyError as exc:
-        session.rollback()
-        secret_store.delete(keypair.npub)
-        raise ConfigError("Could not store Nostr key metadata.") from exc
-    except Exception:
-        session.rollback()
-        secret_store.delete(keypair.npub)
+        if keypair.npub not in replaced_npubs:
+            secret_store.delete(keypair.npub)
+        if isinstance(exc, IntegrityError):
+            raise ConfigError("A Nostr key with this npub already exists.") from exc
+        if isinstance(exc, SQLAlchemyError):
+            raise ConfigError("Could not store Nostr key metadata.") from exc
         raise
 
+    for npub in replaced_npubs - {keypair.npub}:
+        secret_store.delete(npub)
     return key
 
 

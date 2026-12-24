@@ -5,6 +5,7 @@ from datetime import UTC, datetime, timedelta
 from typer.testing import CliRunner
 
 from nostr_dev.cli import app
+from nostr_dev.exceptions import SecretStoreError
 from nostr_dev.models import Key
 from nostr_dev.secrets import SecretStore
 from nostr_dev.services.nostr import NostrKeyPair, generate_keypair
@@ -195,3 +196,35 @@ def test_keygen_force_replaces_existing_key(monkeypatch) -> None:
     assert store.deleted == ["npub1existing"]
     assert [key.npub for key in session.keys] == ["npub1generated"]
     assert store.values == {"npub1generated": "nsec1generated"}
+
+
+def test_failed_force_replacement_keeps_the_existing_key(monkeypatch) -> None:
+    class LockedSecretStore(FakeSecretStore):
+        def set(self, key: str, value: str) -> None:
+            raise SecretStoreError("Could not write to the operating system keychain.")
+
+    existing_key = Key(id=1, npub="npub1existing", created_at=datetime.now(UTC))
+    session = FakeSession([existing_key])
+    store = LockedSecretStore()
+    store.values["npub1existing"] = "nsec1existing"
+    install_fakes(monkeypatch, session, store)
+
+    result = CliRunner().invoke(app, ["keygen", "--force"])
+
+    assert result.exit_code == 1
+    assert [key.npub for key in session.keys] == ["npub1existing"]
+    assert store.values == {"npub1existing": "nsec1existing"}
+
+
+def test_force_import_of_the_current_key_keeps_its_secret(monkeypatch) -> None:
+    keypair = generate_keypair()
+    session = FakeSession([Key(id=1, npub=keypair.npub, created_at=datetime.now(UTC))])
+    store = FakeSecretStore()
+    store.values[keypair.npub] = keypair.nsec
+    install_fakes(monkeypatch, session, store)
+
+    result = CliRunner().invoke(app, ["import", keypair.nsec, "--force"])
+
+    assert result.exit_code == 0
+    assert [key.npub for key in session.keys] == [keypair.npub]
+    assert store.values == {keypair.npub: keypair.nsec}

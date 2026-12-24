@@ -70,8 +70,12 @@ def github_event_to_nostr_payload(event: GitHubEvent) -> NostrNotePayload:
         GitHubEventType.ISSUE: "Issue",
     }[event.event_type]
     return NostrNotePayload(
-        content=f"[{event.repo}] {type_label} {event.title.removeprefix(type_label).strip()}",
+        content=(
+            f"[{event.repo}] {type_label} {event.title.removeprefix(type_label).strip()}\n"
+            f"{event.url}"
+        ),
         tags=[
+            ["r", event.url],
             ["repo", event.repo],
             ["type", event.event_type.value],
             ["url", event.url],

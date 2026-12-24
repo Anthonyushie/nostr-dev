@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
+
 from apscheduler.jobstores.sqlalchemy import SQLAlchemyJobStore
 from apscheduler.schedulers.blocking import BlockingScheduler
 
@@ -19,6 +21,8 @@ def start_github_scheduler() -> None:
         seconds=config.sync_interval_seconds,
         id="github-sync",
         replace_existing=True,
-        next_run_time=None,
+        next_run_time=datetime.now(UTC),
+        coalesce=True,
+        misfire_grace_time=None,
     )
     scheduler.start()

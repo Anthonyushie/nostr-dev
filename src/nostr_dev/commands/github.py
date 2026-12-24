@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 import getpass
 import os
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Annotated, cast
 
 import structlog
@@ -41,7 +41,9 @@ github_app = typer.Typer(
     help="Manage GitHub authentication and watched repositories.",
     no_args_is_help=True,
 )
-console = Console()
+PUBLISH_RETRY_WINDOW = timedelta(days=7)
+
+console = Console(markup=False)
 _managed_session = managed_session
 logger = structlog.get_logger(__name__)
 
@@ -52,6 +54,9 @@ class SyncSummary:
     def __init__(self) -> None:
         self.new_events = 0
         self.published = 0
+        self.failed_publishes = 0
+        self.held_back = 0
+        self.private_repos: list[str] = []
         self.failed_repos: list[str] = []
 
 
@@ -98,6 +103,12 @@ def watch(
             session.rollback()
             raise ConfigError("Could not save watched repository.") from exc
     console.print(f"Watching {repository.full_name}", style="green")
+    if repository.private:
+        console.print(
+            f"{repository.full_name} is private, so its activity stays in your local inbox "
+            "and is never published to Nostr.",
+            style="yellow",
+        )
 
 
 @github_app.command("list")
@@ -168,6 +179,8 @@ def opportunities(
 @handle_command_errors
 def daemon() -> None:
     """Run scheduled GitHub sync as a long-lived process."""
+    interval = load_config().sync_interval_seconds
+    console.print(f"Syncing now, then every {interval} seconds. Press Ctrl+C to stop.")
     start_github_scheduler()
 
 
@@ -205,36 +218,36 @@ async def _run_sync() -> SyncSummary:
 
         for watched_repo in watched_repos:
             repo_slug = f"{watched_repo.owner}/{watched_repo.repo}"
-            since = _latest_event_timestamp(session, repo_slug) or watched_repo.created_at
             try:
-                github_events = await _fetch_repo_events(client, watched_repo, since)
+                repository = await client.get_repo(watched_repo.owner, watched_repo.repo)
+                github_events = await _fetch_repo_events(client, watched_repo)
             except GitHubAPIError as exc:
                 logger.warning("github_sync_repo_failed", repo=repo_slug, error=str(exc))
                 summary.failed_repos.append(f"{repo_slug}: {exc}")
                 continue
 
-            for event in github_events:
-                inserted_event = _insert_github_event(session, event)
-                if inserted_event is None:
-                    continue
-                summary.new_events += 1
+            new_events = _insert_new_events(session, repo_slug, github_events)
+            summary.new_events += len(new_events)
 
-                if nsec is None or not relay_urls:
-                    continue
-                nostr_event_id = await _publish_github_event(inserted_event, nsec, relay_urls)
+            if repository.private:
+                if new_events:
+                    summary.private_repos.append(repo_slug)
+                continue
+            if nsec is None or not relay_urls:
+                continue
+
+            # Newest notes win when there are too many, but they still go out in date order.
+            queue = [*_events_to_retry(session, repo_slug), *new_events]
+            queue.sort(key=lambda event: event.created_at)
+            held_back = max(0, len(queue) - config.max_notes_per_repo)
+            summary.held_back += held_back
+            for event in queue[held_back:]:
+                nostr_event_id = await _publish_github_event(event, nsec, relay_urls)
+                _record_publish_attempt(session, event, nostr_event_id)
                 if nostr_event_id is None:
-                    continue
-                inserted_event.published_to_nostr = True
-                session.add(inserted_event)
-                session.add(
-                    Notification(
-                        content=github_event_to_nostr_payload(inserted_event).content,
-                        nostr_event_id=nostr_event_id,
-                        github_event_id=inserted_event.id,
-                    )
-                )
-                session.commit()
-                summary.published += 1
+                    summary.failed_publishes += 1
+                else:
+                    summary.published += 1
 
     return summary
 
@@ -242,9 +255,9 @@ async def _run_sync() -> SyncSummary:
 async def _fetch_repo_events(
     client: GitHubClient,
     watched_repo: WatchedRepo,
-    since: datetime,
 ) -> list[GitHubEvent]:
     repo_slug = f"{watched_repo.owner}/{watched_repo.repo}"
+    since = watched_repo.created_at
     pull_requests, releases, issues = await asyncio.gather(
         client.fetch_recent_pull_requests(watched_repo.owner, watched_repo.repo, since),
         client.fetch_recent_releases(watched_repo.owner, watched_repo.repo, since),
@@ -258,6 +271,26 @@ async def _fetch_repo_events(
         ]
     except ValueError as exc:
         raise GitHubAPIError(f"GitHub API returned an invalid event for {repo_slug}.") from exc
+
+
+def _insert_new_events(
+    session: Session,
+    repo_slug: str,
+    events: list[GitHubEvent],
+) -> list[GitHubEvent]:
+    known_events = set(
+        session.exec(
+            select(GitHubEvent.event_type, GitHubEvent.external_id).where(
+                GitHubEvent.repo == repo_slug
+            )
+        ).all()
+    )
+    inserted_events = [
+        _insert_github_event(session, event)
+        for event in events
+        if (event.event_type, event.external_id) not in known_events
+    ]
+    return [event for event in inserted_events if event is not None]
 
 
 def _insert_github_event(session: Session, event: GitHubEvent) -> GitHubEvent | None:
@@ -285,6 +318,37 @@ async def _publish_github_event(
     if not any(result.status is PublishStatus.ACCEPTED for result in results):
         return None
     return cast(str, nostr_event.id().to_hex())
+
+
+def _events_to_retry(session: Session, repo_slug: str) -> list[GitHubEvent]:
+    """Return events that no relay accepted in an earlier sync."""
+    statement = (
+        select(GitHubEvent)
+        .join(Notification, col(Notification.github_event_id) == col(GitHubEvent.id))
+        .where(GitHubEvent.repo == repo_slug)
+        .where(col(Notification.nostr_event_id).is_(None))
+        .where(col(Notification.created_at) >= datetime.now(UTC) - PUBLISH_RETRY_WINDOW)
+    )
+    return list(session.exec(statement).all())
+
+
+def _record_publish_attempt(
+    session: Session,
+    event: GitHubEvent,
+    nostr_event_id: str | None,
+) -> None:
+    """Save a publish attempt; a missing Nostr event ID marks it for a retry."""
+    notification = session.exec(
+        select(Notification).where(Notification.github_event_id == event.id)
+    ).first() or Notification(
+        content=github_event_to_nostr_payload(event).content,
+        github_event_id=event.id,
+    )
+    notification.nostr_event_id = nostr_event_id
+    event.published_to_nostr = nostr_event_id is not None
+    session.add(event)
+    session.add(notification)
+    session.commit()
 
 
 async def _run_opportunities(
@@ -344,15 +408,6 @@ def _active_nsec(session: Session) -> str | None:
 def _active_relay_urls(session: Session) -> list[str]:
     statement = select(Relay).where(Relay.is_active).order_by(col(Relay.url).asc())
     return [relay.url for relay in session.exec(statement).all()]
-
-
-def _latest_event_timestamp(session: Session, repo_slug: str) -> datetime | None:
-    statement = (
-        select(GitHubEvent.created_at)
-        .where(GitHubEvent.repo == repo_slug)
-        .order_by(col(GitHubEvent.created_at).desc())
-    )
-    return session.exec(statement).first()
 
 
 def _parse_repo_slug(repo_slug: str) -> tuple[str, str]:
@@ -428,6 +483,22 @@ def _print_sync_summary(summary: SyncSummary) -> None:
         f"{summary.new_events} new events found, {summary.published} published to Nostr",
         style="green",
     )
+    if summary.failed_publishes:
+        console.print(
+            f"{summary.failed_publishes} not accepted by any relay; the next sync will retry them",
+            style="yellow",
+        )
+    if summary.held_back:
+        console.print(
+            f"{summary.held_back} held back by the max_notes_per_repo limit; "
+            "see `nostr-dev github inbox`",
+            style="yellow",
+        )
+    if summary.private_repos:
+        console.print(
+            f"Private, kept in the local inbox only: {', '.join(summary.private_repos)}",
+            style="yellow",
+        )
     if summary.failed_repos:
         console.print("Repos with sync errors:", style="yellow")
         for failed_repo in summary.failed_repos:

@@ -10,9 +10,7 @@
 Developer tooling for Nostr workflows: local key management, relay health checks, note
 publishing, event querying, and GitHub-to-Nostr activity sync from the command line.
 
-Status: MVP complete.
-
-PyPI: https://pypi.org/project/nostr-dev/1.0.0/
+PyPI: https://pypi.org/project/nostr-dev/
 
 ## Install
 
@@ -36,11 +34,11 @@ pipx install nostr-dev
 nostr-dev --help
 ```
 
-`nostr-dev` requires Python 3.13 or newer. If `pipx` uses an older default Python, point it
-at Python 3.13 explicitly:
+`nostr-dev` requires Python 3.12 or newer. If `pipx` uses an older default Python, point it
+at a newer one explicitly:
 
 ```sh
-pipx install --python C:\Python313\python.exe nostr-dev
+pipx install --python python3.12 nostr-dev
 ```
 
 From a local checkout for development:
@@ -87,7 +85,7 @@ uv run nostr-dev --help
 | `nostr-dev keygen [--show-secret] [--force]` | Generate a Nostr keypair, store the nsec in SecretStore, and store only npub metadata in SQLite. |
 | `nostr-dev import [NSEC] [--force]` | Import an nsec from an argument or stdin. |
 | `nostr-dev whoami` | Show the active npub. |
-| `nostr-dev relay add URL` | Add a `wss://` relay. |
+| `nostr-dev relay add URL` | Add a `wss://` relay, or a `ws://` relay on this computer. |
 | `nostr-dev relay list` | List configured relays. |
 | `nostr-dev relay ping [URL]` | Ping one relay or all active relays and record latency. |
 | `nostr-dev relay remove URL [--yes]` | Remove a relay. |
@@ -96,7 +94,7 @@ uv run nostr-dev --help
 | `nostr-dev github login` | Validate and store a GitHub PAT. Reads `GITHUB_TOKEN` when set. |
 | `nostr-dev github watch OWNER/REPO` | Validate and watch a GitHub repository. |
 | `nostr-dev github list` | List watched repositories. |
-| `nostr-dev github sync` | Fetch recent PRs, releases, and issues for watched repos, save new events, and publish them to Nostr when relays and a key are configured. |
+| `nostr-dev github sync` | Fetch PRs, releases, and issues opened since you started watching, save new events, and publish them to Nostr when relays and a key are configured. Private repos are never published. |
 | `nostr-dev github inbox [--all]` | Show locally stored GitHub events, unpublished by default. |
 | `nostr-dev github opportunities [--label LABEL] [--repo OWNER/REPO]` | Live query for labeled open issues across watched repos. Does not publish or store notifications. |
 | `nostr-dev github daemon` | Run scheduled GitHub sync using APScheduler and the configured sync interval. |
@@ -193,8 +191,11 @@ Run recurring GitHub sync as a long-lived process:
 nostr-dev github daemon
 ```
 
-The daemon uses `NOSTR_DEV_SYNC_INTERVAL_SECONDS` and stores scheduler jobs in the same
-SQLite database.
+The daemon syncs once on startup, then every `NOSTR_DEV_SYNC_INTERVAL_SECONDS`. It stores
+scheduler jobs in the same SQLite database.
+
+On a server without an OS keychain, set `NOSTR_DEV_SECRETS_PASSPHRASE` so the daemon can unlock
+the encrypted secrets file without a prompt.
 
 ## Configuration
 
@@ -209,12 +210,15 @@ Useful variables:
 | `NOSTR_DEV_DB_PATH` | Override the SQLite database path. |
 | `NOSTR_DEV_GITHUB_API_BASE_URL` | Override the GitHub API base URL. |
 | `NOSTR_DEV_SYNC_INTERVAL_SECONDS` | Scheduler interval for `github daemon`. |
+| `NOSTR_DEV_MAX_NOTES_PER_REPO` | Most notes one sync publishes per repository. Defaults to 20; the rest stay in the inbox. |
 | `NOSTR_DEV_OPPORTUNITY_LABELS` | Default labels for `github opportunities`. |
 | `NOSTR_DEV_SECRET_BACKEND` | Force `keyring` or `file` secret storage. |
+| `NOSTR_DEV_SECRETS_PASSPHRASE` | Unlock the encrypted secrets file without a prompt. |
 
 ## Testing
 
-Default tests are unit tests only:
+Default tests need no setup. They include an end-to-end run against a local relay that starts
+inside the test:
 
 ```sh
 uv run pytest
@@ -222,7 +226,7 @@ uv run ruff check .
 uv run mypy src
 ```
 
-Integration tests require Docker and a local nostr-rs-relay:
+Integration tests run against nostr-rs-relay and require Docker:
 
 ```sh
 docker compose up -d
@@ -230,7 +234,8 @@ uv run pytest -m integration
 ```
 
 The local relay is exposed at `ws://127.0.0.1:7777`. Override it with
-`NOSTR_DEV_INTEGRATION_RELAY_URL`.
+`NOSTR_DEV_INTEGRATION_RELAY_URL`, or use it from the CLI with
+`nostr-dev relay add ws://127.0.0.1:7777`.
 
 ## Security Notes
 
@@ -246,6 +251,10 @@ The local relay is exposed at `ws://127.0.0.1:7777`. Override it with
   fallback protected by a passphrase-derived Fernet key. It is best-effort local protection,
   not HSM-grade storage.
 - Relay publishing is public by design. Do not publish sensitive content to Nostr relays.
+- `github sync` checks each repository's visibility before publishing. Activity from private
+  repositories stays in the local inbox, and draft releases are skipped.
+- `NOSTR_DEV_SECRETS_PASSPHRASE` is only as safe as the place you set it. Prefer the OS keychain
+  where there is one.
 
 ## Non-Goals
 
