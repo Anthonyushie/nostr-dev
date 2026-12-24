@@ -67,6 +67,7 @@ def test_get_repo_returns_repository() -> None:
                 "full_name": "octocat/hello-world",
                 "html_url": "https://github.com/octocat/hello-world",
                 "owner": {"login": "octocat"},
+                "private": False,
             },
         )
     )
@@ -76,6 +77,7 @@ def test_get_repo_returns_repository() -> None:
     assert repo.owner == "octocat"
     assert repo.repo == "hello-world"
     assert repo.full_name == "octocat/hello-world"
+    assert repo.private is False
 
 
 @respx.mock

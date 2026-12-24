@@ -51,7 +51,47 @@ def prepare_sync_db(tmp_path: Path, monkeypatch, repos: list[tuple[str, str]]) -
     engine.dispose()
 
 
+def mock_repo(owner: str, repo: str, *, private: bool = False) -> None:
+    respx.get(f"https://api.github.com/repos/{owner}/{repo}").mock(
+        return_value=httpx.Response(
+            200,
+            json={
+                "name": repo,
+                "full_name": f"{owner}/{repo}",
+                "html_url": f"https://github.com/{owner}/{repo}",
+                "owner": {"login": owner},
+                "private": private,
+            },
+        )
+    )
+
+
+def mock_repo_items(
+    owner: str,
+    repo: str,
+    *,
+    pulls: list[dict[str, object]] | None = None,
+    releases: list[dict[str, object]] | None = None,
+    issues: list[dict[str, object]] | None = None,
+) -> None:
+    base = f"https://api.github.com/repos/{owner}/{repo}"
+    respx.get(f"{base}/pulls").mock(return_value=httpx.Response(200, json=pulls or []))
+    respx.get(f"{base}/releases").mock(return_value=httpx.Response(200, json=releases or []))
+    respx.get(f"{base}/issues").mock(return_value=httpx.Response(200, json=issues or []))
+
+
+def issue(number: int, *, created_at: str, updated_at: str | None = None) -> dict[str, object]:
+    return {
+        "number": number,
+        "title": f"Issue {number}",
+        "html_url": f"https://github.com/octocat/hello-world/issues/{number}",
+        "created_at": created_at,
+        "updated_at": updated_at or created_at,
+    }
+
+
 def mock_repo_events(owner: str, repo: str, *, fail: bool = False) -> None:
+    mock_repo(owner, repo)
     base = f"https://api.github.com/repos/{owner}/{repo}"
     if fail:
         respx.get(f"{base}/pulls").mock(return_value=httpx.Response(500))
@@ -102,11 +142,17 @@ def mock_repo_events(owner: str, repo: str, *, fail: bool = False) -> None:
     )
 
 
-def install_fake_publish(monkeypatch) -> None:
-    async def fake_publish(_event: GitHubEvent, _nsec: str, _relay_urls: list[str]) -> str:
+def install_fake_publish(monkeypatch, *, accepted: bool = True) -> list[str]:
+    published: list[str] = []
+
+    async def fake_publish(event: GitHubEvent, _nsec: str, _relay_urls: list[str]) -> str | None:
+        if not accepted:
+            return None
+        published.append(event.external_id)
         return "nostr-event-id"
 
     monkeypatch.setattr("nostr_dev.commands.github._publish_github_event", fake_publish)
+    return published
 
 
 @respx.mock
@@ -142,6 +188,104 @@ def test_github_sync_partial_failure_continues(tmp_path: Path, monkeypatch) -> N
     assert result.exit_code == 0
     assert "3 new events found, 3 published to Nostr" in result.stdout
     assert "bad/repo" in result.stdout
+
+
+@respx.mock
+def test_github_sync_ignores_new_activity_on_old_issues(tmp_path: Path, monkeypatch) -> None:
+    prepare_sync_db(tmp_path, monkeypatch, [("octocat", "hello-world")])
+    published = install_fake_publish(monkeypatch)
+    mock_repo("octocat", "hello-world")
+    commented_on_today = issue(
+        1, created_at="2013-01-01T00:00:00Z", updated_at="2026-07-12T10:00:00Z"
+    )
+    untouched_backlog = [issue(number, created_at="2014-01-01T00:00:00Z") for number in range(2, 9)]
+    mock_repo_items("octocat", "hello-world", issues=[commented_on_today, *untouched_backlog])
+    runner = CliRunner()
+
+    first = runner.invoke(app, ["github", "sync"])
+    second = runner.invoke(app, ["github", "sync"])
+
+    assert "0 new events found, 0 published to Nostr" in first.stdout
+    assert "0 new events found, 0 published to Nostr" in second.stdout
+    assert published == []
+
+
+@respx.mock
+def test_github_sync_never_publishes_private_repos(tmp_path: Path, monkeypatch) -> None:
+    prepare_sync_db(tmp_path, monkeypatch, [("octocat", "secret")])
+    published = install_fake_publish(monkeypatch)
+    mock_repo("octocat", "secret", private=True)
+    mock_repo_items("octocat", "secret", issues=[issue(7, created_at="2026-07-12T10:00:00Z")])
+
+    result = CliRunner().invoke(app, ["github", "sync"])
+
+    assert "1 new events found, 0 published to Nostr" in result.stdout
+    assert "octocat/secret" in result.stdout
+    assert published == []
+
+
+@respx.mock
+def test_github_sync_skips_draft_releases(tmp_path: Path, monkeypatch) -> None:
+    prepare_sync_db(tmp_path, monkeypatch, [("octocat", "hello-world")])
+    published = install_fake_publish(monkeypatch)
+    mock_repo("octocat", "hello-world")
+    draft = {
+        "id": 1,
+        "tag_name": "v9.0.0",
+        "name": "Unannounced",
+        "draft": True,
+        "html_url": "https://github.com/octocat/hello-world/releases/tag/untagged-1",
+        "created_at": "2026-07-12T10:00:00Z",
+        "published_at": None,
+    }
+    mock_repo_items("octocat", "hello-world", releases=[draft])
+
+    result = CliRunner().invoke(app, ["github", "sync"])
+
+    assert "0 new events found" in result.stdout
+    assert published == []
+
+
+@respx.mock
+def test_github_sync_retries_notes_no_relay_accepted(tmp_path: Path, monkeypatch) -> None:
+    prepare_sync_db(tmp_path, monkeypatch, [("octocat", "hello-world")])
+    mock_repo("octocat", "hello-world")
+    mock_repo_items("octocat", "hello-world", issues=[issue(5, created_at="2026-07-12T10:00:00Z")])
+    runner = CliRunner()
+
+    install_fake_publish(monkeypatch, accepted=False)
+    relays_down = runner.invoke(app, ["github", "sync"])
+    published = install_fake_publish(monkeypatch)
+    relays_back = runner.invoke(app, ["github", "sync"])
+    nothing_left = runner.invoke(app, ["github", "sync"])
+
+    assert "1 new events found, 0 published to Nostr" in relays_down.stdout
+    assert "next sync will retry" in relays_down.stdout
+    assert "0 new events found, 1 published to Nostr" in relays_back.stdout
+    assert "0 new events found, 0 published to Nostr" in nothing_left.stdout
+    assert published == ["5"]
+
+
+@respx.mock
+def test_github_sync_limits_notes_per_repo(tmp_path: Path, monkeypatch) -> None:
+    prepare_sync_db(tmp_path, monkeypatch, [("octocat", "hello-world")])
+    monkeypatch.setenv("NOSTR_DEV_MAX_NOTES_PER_REPO", "2")
+    published = install_fake_publish(monkeypatch)
+    mock_repo("octocat", "hello-world")
+    mock_repo_items(
+        "octocat",
+        "hello-world",
+        issues=[issue(day, created_at=f"2026-07-{day}T10:00:00Z") for day in (14, 13, 12)],
+    )
+    runner = CliRunner()
+
+    first = runner.invoke(app, ["github", "sync"])
+    second = runner.invoke(app, ["github", "sync"])
+
+    assert "3 new events found, 2 published to Nostr" in first.stdout
+    assert "1 held back" in first.stdout
+    assert "0 published to Nostr" in second.stdout
+    assert published == ["13", "14"]
 
 
 def test_github_inbox_filters_unpublished(tmp_path: Path, monkeypatch) -> None:

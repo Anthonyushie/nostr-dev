@@ -107,6 +107,30 @@ def test_github_watch_repo(tmp_path: Path, monkeypatch) -> None:
 
 
 @respx.mock
+def test_github_watch_explains_private_repos(tmp_path: Path, monkeypatch) -> None:
+    store = FakeSecretStore({"github_token": "ghp_valid"})
+    prepare_github_command(tmp_path, monkeypatch, store)
+    respx.get("https://api.github.com/repos/octocat/secret").mock(
+        return_value=httpx.Response(
+            200,
+            json={
+                "name": "secret",
+                "full_name": "octocat/secret",
+                "html_url": "https://github.com/octocat/secret",
+                "owner": {"login": "octocat"},
+                "private": True,
+            },
+        )
+    )
+
+    result = CliRunner().invoke(app, ["github", "watch", "octocat/secret"])
+
+    assert result.exit_code == 0
+    assert "Watching octocat/secret" in result.stdout
+    assert "never published" in result.stdout
+
+
+@respx.mock
 def test_github_watch_missing_repo(tmp_path: Path, monkeypatch) -> None:
     store = FakeSecretStore({"github_token": "ghp_valid"})
     prepare_github_command(tmp_path, monkeypatch, store)

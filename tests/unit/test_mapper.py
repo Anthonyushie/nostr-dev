@@ -23,8 +23,12 @@ def test_pull_request_mapping() -> None:
     assert event.event_type is GitHubEventType.PULL_REQUEST
     assert event.external_id == "35120"
     assert event.title == "PR #35120 Improve package relay"
-    assert payload.content == "[octocat/hello-world] PR #35120 Improve package relay"
+    assert payload.content == (
+        "[octocat/hello-world] PR #35120 Improve package relay\n"
+        "https://github.com/octocat/hello-world/pull/35120"
+    )
     assert payload.tags == [
+        ["r", "https://github.com/octocat/hello-world/pull/35120"],
         ["repo", "octocat/hello-world"],
         ["type", "pull_request"],
         ["url", "https://github.com/octocat/hello-world/pull/35120"],
@@ -47,8 +51,11 @@ def test_release_mapping() -> None:
     assert event.event_type is GitHubEventType.RELEASE
     assert event.external_id == "99"
     assert event.title == "Release v1.2.3"
-    assert payload.content == "[octocat/hello-world] Release v1.2.3"
-    assert payload.tags[1] == ["type", "release"]
+    assert payload.content == (
+        "[octocat/hello-world] Release v1.2.3\n"
+        "https://github.com/octocat/hello-world/releases/tag/v1.2.3"
+    )
+    assert ["type", "release"] in payload.tags
 
 
 def test_issue_mapping() -> None:
@@ -66,5 +73,8 @@ def test_issue_mapping() -> None:
     assert event.event_type is GitHubEventType.ISSUE
     assert event.external_id == "42"
     assert event.title == "Issue #42 Fix the frobnicator"
-    assert payload.content == "[octocat/hello-world] Issue #42 Fix the frobnicator"
-    assert payload.tags[1] == ["type", "issue"]
+    assert payload.content == (
+        "[octocat/hello-world] Issue #42 Fix the frobnicator\n"
+        "https://github.com/octocat/hello-world/issues/42"
+    )
+    assert ["type", "issue"] in payload.tags
