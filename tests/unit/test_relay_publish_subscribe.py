@@ -2,7 +2,7 @@ import asyncio
 from datetime import timedelta
 from typing import Any
 
-from nostr_sdk import Event, Filter, RelayUrl
+from nostr_sdk import Event, Filter, RelayUrl, ReqTarget, SendEventTarget
 
 from nostr_dev.services.nostr import build_text_note_event, generate_keypair
 from nostr_dev.services.relay import PublishStatus, RelayPool
@@ -19,41 +19,26 @@ class FakeOutput:
         self.failed = failed or {}
 
 
-class FakeEvents:
-    def __init__(self, events: list[Event]) -> None:
-        self.events = events
-
-    def to_vec(self) -> list[Event]:
-        return self.events
-
-
 class FakeClient:
     def __init__(self, events: list[Event] | None = None) -> None:
         self.events = events or []
-        self.sent_urls: list[str] = []
+        self.url = ""
 
-    async def add_relay(self, _url: RelayUrl) -> None:
-        return None
+    async def add_relay(self, url: RelayUrl) -> None:
+        self.url = str(url)
 
     async def try_connect(self, _timeout: timedelta) -> Any:
         return FakeOutput(success=[object()])
 
-    async def send_event_to(self, urls: list[RelayUrl], _event: Event) -> FakeOutput:
-        self.sent_urls.extend(str(url) for url in urls)
-        url = str(urls[0])
-        if "accepted" in url:
-            return FakeOutput(success=[urls[0]])
-        if "timeout" in url:
+    async def send_event(self, _event: Event, _target: SendEventTarget) -> FakeOutput:
+        if "accepted" in self.url:
+            return FakeOutput(success=[self.url])
+        if "timeout" in self.url:
             await asyncio.sleep(10)
-        return FakeOutput(failed={urls[0]: "rejected by relay"})
+        return FakeOutput(failed={self.url: "rejected by relay"})
 
-    async def fetch_events_from(
-        self,
-        _urls: list[RelayUrl],
-        _subscription_filter: Filter,
-        _timeout: timedelta,
-    ) -> FakeEvents:
-        return FakeEvents(self.events)
+    async def fetch_events(self, _target: ReqTarget, _timeout: timedelta) -> list[Event]:
+        return self.events
 
     async def disconnect(self) -> None:
         return None

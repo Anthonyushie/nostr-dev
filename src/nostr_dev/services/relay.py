@@ -11,7 +11,7 @@ from enum import StrEnum
 from time import perf_counter
 from typing import Any, Protocol
 
-from nostr_sdk import Client, Event, Filter, RelayUrl
+from nostr_sdk import Client, Event, Filter, RelayUrl, ReqTarget, SendEventTarget
 
 
 class PingStatus(StrEnum):
@@ -59,15 +59,10 @@ class RelayClient(Protocol):
     async def try_connect(self, timeout: timedelta) -> Any:
         """Try connecting to configured relays."""
 
-    async def send_event_to(self, urls: list[RelayUrl], event: Event) -> Any:
+    async def send_event(self, event: Event, target: SendEventTarget) -> Any:
         """Send an event to relays."""
 
-    async def fetch_events_from(
-        self,
-        urls: list[RelayUrl],
-        subscription_filter: Filter,
-        timeout: timedelta,
-    ) -> Any:
+    async def fetch_events(self, target: ReqTarget, timeout: timedelta) -> Any:
         """Fetch events from relays."""
 
     async def disconnect(self) -> object:
@@ -170,15 +165,14 @@ class RelayPool:
         try:
             await client.add_relay(relay_url)
             await client.try_connect(timedelta(seconds=timeout))
-            output = await asyncio.wait_for(
-                client.fetch_events_from(
-                    [relay_url],
-                    subscription_filter,
+            events = await asyncio.wait_for(
+                client.fetch_events(
+                    ReqTarget.single(relay_url, [subscription_filter]),
                     timedelta(seconds=timeout),
                 ),
                 timeout=timeout + 0.5,
             )
-            return list(output.to_vec())
+            return list(events)
         except TimeoutError:
             return []
         except Exception:
@@ -207,7 +201,7 @@ class RelayPool:
                     reason=_failure_message(getattr(connect_output, "failed", None)),
                 )
             output = await asyncio.wait_for(
-                client.send_event_to([relay_url], event),
+                client.send_event(event, SendEventTarget.to([relay_url])),
                 timeout=timeout_per_relay,
             )
             if getattr(output, "success", None):

@@ -831,11 +831,11 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "alembic" },
-    { name = "apscheduler" },
+    { name = "apscheduler", specifier = ">=3.11,<4" },
     { name = "cryptography" },
     { name = "httpx" },
     { name = "keyring" },
-    { name = "nostr-sdk" },
+    { name = "nostr-sdk", specifier = ">=0.45.2,<0.46" },
     { name = "pydantic-settings" },
     { name = "rich" },
     { name = "sqlmodel" },
@@ -858,22 +858,22 @@ dev = [
 
 [[package]]
 name = "nostr-sdk"
-version = "0.44.2"
+version = "0.45.2"
 source = { registry = "https://pypi.org/simple" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/35/ea/cd40b12352a5cba810116641959a7054f83d5f48d16e5e47614992b9ba64/nostr_sdk-0.44.2-cp39-abi3-macosx_11_0_arm64.whl", hash = "sha256:184075689531e34085bc1e71b62f3a964df2d4aeb15a25f94557e15a4294c584", size = 3360561, upload-time = "2026-01-29T10:56:37.285Z" },
-    { url = "https://files.pythonhosted.org/packages/ed/66/81057ec283cb6bcc5df27c1d58a0a7996afa4fb96c0c9a4570ae50190f9a/nostr_sdk-0.44.2-cp39-abi3-macosx_11_0_x86_64.whl", hash = "sha256:65e85c79295f4e258e5276a82b52e36ffb3f5cf59c2c7c4a959970ed9303cf6f", size = 3475196, upload-time = "2026-01-29T10:56:39.296Z" },
-    { url = "https://files.pythonhosted.org/packages/61/fd/567b67c832b6263817470885e92b059b7d19cd9967b83ef1f59b6e04e603/nostr_sdk-0.44.2-cp39-abi3-manylinux_2_17_aarch64.whl", hash = "sha256:d1d557aeb8a423dcd054f699bbf7371eb268a6cec5916bf147957cb3f9f7da02", size = 3613359, upload-time = "2026-01-29T10:56:41.079Z" },
-    { url = "https://files.pythonhosted.org/packages/fc/93/cdf2cd98f8fbb045a1ca12f073ad747342961b0a3bbe9cd6a09760cb0132/nostr_sdk-0.44.2-cp39-abi3-manylinux_2_17_armv7l.whl", hash = "sha256:41b1bb050f890f81b4c4edaf4d6cc3054ae9e783911eb4ce7dce6b8e97dfa60e", size = 3364451, upload-time = "2026-01-29T10:56:42.987Z" },
-    { url = "https://files.pythonhosted.org/packages/8d/ec/7e9e9630af0b49e931cff8f65a5c9ce4086e9f2c372213d355b53871253c/nostr_sdk-0.44.2-cp39-abi3-manylinux_2_17_i686.whl", hash = "sha256:db584ba95de5abbb74da77036c3316e9a166bc22d9d2ea3ca38fc09325d9c6a9", size = 3603547, upload-time = "2026-01-29T10:56:44.404Z" },
-    { url = "https://files.pythonhosted.org/packages/6a/03/c7ed0230f84615e2930259788b1fc1c485b159093f2070125ae9ddae327e/nostr_sdk-0.44.2-cp39-abi3-manylinux_2_17_x86_64.whl", hash = "sha256:4e1dccf29b7ad6eeb44945175a45334d4e45d82881ae5f3a28433899f155831c", size = 3726609, upload-time = "2026-01-29T10:56:45.709Z" },
-    { url = "https://files.pythonhosted.org/packages/d1/8d/bfb2172743a99a21bbba0a4f77572be50cb8b10dbcf837b70be0e0b8f4b7/nostr_sdk-0.44.2-cp39-abi3-musllinux_1_2_aarch64.whl", hash = "sha256:aa347c6437dc33ae45cc2ed56177f5aeded0fda42285b1b325a840de44e1f708", size = 3607268, upload-time = "2026-01-29T10:56:47.312Z" },
-    { url = "https://files.pythonhosted.org/packages/a3/af/cb61a46d91bf61f15b628d188a2338b9e76e9fee4078728d4a7ded876381/nostr_sdk-0.44.2-cp39-abi3-musllinux_1_2_armv7l.whl", hash = "sha256:a7a03b35ddbc69f31d79bea17ac60b8d250ef62bcf1d52fc33b9e36e0ecf772b", size = 3360529, upload-time = "2026-01-29T10:56:49.248Z" },
-    { url = "https://files.pythonhosted.org/packages/b2/dc/5405965ef11cc784be2dd473297caf997f8fa00b5f2e92884a029eae6eee/nostr_sdk-0.44.2-cp39-abi3-musllinux_1_2_i686.whl", hash = "sha256:e53682dbf192acd137a92ae5d91903fbb22728d55452a8fa2315581f1d8413f2", size = 3494705, upload-time = "2026-01-29T10:56:51.158Z" },
-    { url = "https://files.pythonhosted.org/packages/03/89/febbbec3d20cb63ab30eee84f59cb06317f24b8e2ab15c2d99212d71d622/nostr_sdk-0.44.2-cp39-abi3-musllinux_1_2_x86_64.whl", hash = "sha256:b3e6dd4191997546f157aba4532a995d06ad8b0cf9c17e77c0015553f06a9cf2", size = 3727113, upload-time = "2026-01-29T10:56:52.513Z" },
-    { url = "https://files.pythonhosted.org/packages/67/d5/718b0428af9a3c9e33bd6a21b2b32920559db356e0369d0013b6421286d9/nostr_sdk-0.44.2-cp39-abi3-win32.whl", hash = "sha256:aa94a18eb8f4d77559c0290c0f17d6816c00f4fdddba5f1fcf96ff01b4690b42", size = 3164430, upload-time = "2026-01-29T10:56:54.334Z" },
-    { url = "https://files.pythonhosted.org/packages/96/67/3f19800f6a52c2e1e7ba2b2b04ed0fca7a11a1819a2d02cdd961c4f4a54b/nostr_sdk-0.44.2-cp39-abi3-win_amd64.whl", hash = "sha256:31e609a864c3857cddde70d8a91181e2b2cadf923e562b6a9d82e655edded117", size = 3384420, upload-time = "2026-01-29T10:56:56.19Z" },
-    { url = "https://files.pythonhosted.org/packages/71/bb/b2c2bb390fb309477bff63507c9d6058bea55d01f4938a749269dd5dd8bc/nostr_sdk-0.44.2-cp39-abi3-win_arm64.whl", hash = "sha256:3a9d3284af0547e224bf705d90cd6d9ca5a1b48f5becea1021da915de4408310", size = 3233797, upload-time = "2026-01-29T10:56:57.538Z" },
+    { url = "https://files.pythonhosted.org/packages/fd/55/4b3c0769c974580413f8f869cfa69d9c55820d190a3ecd337a76f537c9df/nostr_sdk-0.45.2-cp39-abi3-macosx_11_0_arm64.whl", hash = "sha256:7a427e30379cb8930a903a4c776288404051b2fd38d7c62585e827a2c3b5353f", size = 3833696, upload-time = "2026-11-14T14:03:39.701Z" },
+    { url = "https://files.pythonhosted.org/packages/e4/0d/4fd2efced0fe6e837e2be0e951df634550273cb03e66fb658c8923ce497f/nostr_sdk-0.45.2-cp39-abi3-macosx_11_0_x86_64.whl", hash = "sha256:0056846c0c4f8b5407524a174c0dcb4682a3b4ded71c5405195b9d27ee064003", size = 3899584, upload-time = "2026-11-14T14:03:41.131Z" },
+    { url = "https://files.pythonhosted.org/packages/f0/1f/6ce35a6e9c0f1f6bda4e546037b4419e1e844c3b152a01ab96c58367ecfc/nostr_sdk-0.45.2-cp39-abi3-manylinux_2_17_aarch64.whl", hash = "sha256:b09fbfddefc4badb0943dbd8d6eef48557ee3a05cf70d93989b3b425b8f6e052", size = 4325741, upload-time = "2026-11-14T14:03:42.617Z" },
+    { url = "https://files.pythonhosted.org/packages/7e/a5/b16a7df07bc685e6e22e73f2fbcd2e589b7838dea8bebae3b6ce9a0f8695/nostr_sdk-0.45.2-cp39-abi3-manylinux_2_17_armv7l.whl", hash = "sha256:76e4342f77d086adcc3755680898446ff8eb146ee1c64d91fcae935905ab0584", size = 3858158, upload-time = "2026-11-14T14:03:43.972Z" },
+    { url = "https://files.pythonhosted.org/packages/fa/c2/315b3717f89c9b35323b91bb73ab1dd5209f11b1c151280bb3f2ff9cb764/nostr_sdk-0.45.2-cp39-abi3-manylinux_2_17_i686.whl", hash = "sha256:13379b08bd35effcbcdf3634d3c48f4cd74a445c3808c16c3c966e841444a77a", size = 4382363, upload-time = "2026-11-14T14:03:45.293Z" },
+    { url = "https://files.pythonhosted.org/packages/f6/b7/4e4c12ab098d6aa9b5ae720a5beac430f10ce3fe8d84ff1f57948770d640/nostr_sdk-0.45.2-cp39-abi3-manylinux_2_17_x86_64.whl", hash = "sha256:09cb6fd2cf6425f5404513ab0bfae0ff4b7a556ba2790129940602c3e2ea85ef", size = 4418212, upload-time = "2026-11-14T14:03:46.743Z" },
+    { url = "https://files.pythonhosted.org/packages/10/c9/5036e561dd4f75cdc6bb82c090cd4d780753f3d5a7b15a94fc3146bdaed5/nostr_sdk-0.45.2-cp39-abi3-musllinux_1_2_aarch64.whl", hash = "sha256:3a452a1dad407a2f4f64980e3a8d41c26e4349c7011711c881018b437364ec1b", size = 4335845, upload-time = "2026-11-14T14:03:47.883Z" },
+    { url = "https://files.pythonhosted.org/packages/c3/e5/d3540305039218487a605952f76b659208086bc305159d290085661caf71/nostr_sdk-0.45.2-cp39-abi3-musllinux_1_2_armv7l.whl", hash = "sha256:ae121a51e302bbb9926a097f1b1b081440b80a388d72a92983e4dacfe368a3f7", size = 3858035, upload-time = "2026-11-14T14:03:49.023Z" },
+    { url = "https://files.pythonhosted.org/packages/1f/cd/068ba5d21a888213ac2a045bcb514b3ef327ec5756d4cc24c57d4f5d4886/nostr_sdk-0.45.2-cp39-abi3-musllinux_1_2_i686.whl", hash = "sha256:efb419175265c001846f3d73468a8069657693136a6be515b2a65f6d24a5f769", size = 4203433, upload-time = "2026-11-14T14:03:50.319Z" },
+    { url = "https://files.pythonhosted.org/packages/82/7b/7c1972f316d921fa26df024f7e68cca4e80313ebc877b01bcb2d750c67f8/nostr_sdk-0.45.2-cp39-abi3-musllinux_1_2_x86_64.whl", hash = "sha256:d33813a1a98c7f7a94c4cd8c68472d42128f86930d9eec30fd5a868a63c3e7e7", size = 4420319, upload-time = "2026-11-14T14:03:51.714Z" },
+    { url = "https://files.pythonhosted.org/packages/5f/9b/256b51681084c431cfa83e92fbf9d1be1329d33a2f998954b1036f8b6ebd/nostr_sdk-0.45.2-cp39-abi3-win32.whl", hash = "sha256:4718bd609dabc534042cc61d66732978bb6ac5eade052b936c5a6ab68fcc5331", size = 3554559, upload-time = "2026-11-14T14:03:52.926Z" },
+    { url = "https://files.pythonhosted.org/packages/08/0d/18ab0f7a4026810b650e9c808fb3c2fa0e90bcb6dfb803d25b97144a1a69/nostr_sdk-0.45.2-cp39-abi3-win_amd64.whl", hash = "sha256:83ede8a8ae752c5ca8e3b46568698f5e5d0b349c234341fd1406d734eed8102f", size = 3866361, upload-time = "2026-11-14T14:03:54.254Z" },
+    { url = "https://files.pythonhosted.org/packages/79/7f/98c7a927cd1c913de27d5c3c33031c832dea0389aec4fa439ab5aa87cd5c/nostr_sdk-0.45.2-cp39-abi3-win_arm64.whl", hash = "sha256:15ac6b6d4bb75332d8e04b7aa17621cb3930eb8b5b20e22c8519b530ef56ff46", size = 3706385, upload-time = "2026-11-14T14:03:55.506Z" },
 ]
 
 [[package]]

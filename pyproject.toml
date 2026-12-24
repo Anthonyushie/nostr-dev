@@ -6,11 +6,12 @@ readme = "README.md"
 requires-python = ">=3.13"
 dependencies = [
     "alembic",
-    "apscheduler",
+    "apscheduler>=3.11,<4",
     "cryptography",
     "httpx",
     "keyring",
-    "nostr-sdk",
+    # Alpha library: its minor releases remove methods, so check each one before allowing it.
+    "nostr-sdk>=0.45.2,<0.46",
     "pydantic-settings",
     "rich",
     "sqlmodel",
