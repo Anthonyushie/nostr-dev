@@ -96,10 +96,10 @@ uv run nostr-dev --help
 | `nostr-dev whoami` | Show the active npub. |
 | `nostr-dev relay add URL` | Add a `wss://` relay, or a `ws://` relay on this computer. |
 | `nostr-dev relay list` | List configured relays. |
-| `nostr-dev relay ping [URL]` | Ping one relay or all active relays and record latency. |
+| `nostr-dev relay ping [URL] [--timeout SECONDS]` | Ping one relay or all active relays and record latency. |
 | `nostr-dev relay remove URL [--yes]` | Remove a relay. |
-| `nostr-dev publish "CONTENT"` | Publish a NIP-01 kind:1 note to all active relays. |
-| `nostr-dev events [--author NPUB] [--kind K] [--limit N]` | Query active relays and print matching events. |
+| `nostr-dev publish "CONTENT" [--timeout SECONDS]` | Publish a NIP-01 kind:1 note to all active relays. |
+| `nostr-dev events [--author NPUB] [--kind K] [--limit N] [--timeout SECONDS]` | Query active relays and print matching events. |
 | `nostr-dev github login` | Validate and store a GitHub PAT. Reads `GITHUB_TOKEN` when set. |
 | `nostr-dev github watch OWNER/REPO` | Validate and watch a GitHub repository. |
 | `nostr-dev github list` | List watched repositories. |
