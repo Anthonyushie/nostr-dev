@@ -7,6 +7,7 @@ from logging.handlers import TimedRotatingFileHandler
 from typing import cast
 
 import structlog
+from rich.console import Console
 from rich.logging import RichHandler
 from structlog.stdlib import ProcessorFormatter
 from structlog.typing import Processor
@@ -63,6 +64,7 @@ def setup_logging(verbose: bool, debug: bool) -> None:
     )
 
     console_handler = RichHandler(
+        console=Console(stderr=True),
         rich_tracebacks=True,
         markup=False,
         show_time=False,

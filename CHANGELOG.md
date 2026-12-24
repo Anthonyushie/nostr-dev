@@ -2,6 +2,14 @@
 
 All notable changes to this project will be documented here.
 
+## Unreleased
+
+### Fixed
+
+- Log lines go to stderr, so they no longer mix with output that you redirect or pipe.
+- Unexpected errors print one line. The full traceback goes to the log file, and to the terminal
+  only with `--debug`.
+
 ## 1.1.0
 
 Fresh installs of 1.0.0 stopped working when `nostr-sdk` 0.45 came out: `publish` failed and

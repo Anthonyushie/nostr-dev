@@ -41,7 +41,8 @@ def handle_command_errors[**P, R](command: Callable[P, R]) -> Callable[P, R]:
         except typer.Exit:
             raise
         except Exception as exc:
-            structlog.get_logger(__name__).exception("unexpected_cli_error")
+            # The log file keeps debug lines; the terminal only shows them with --debug.
+            structlog.get_logger(__name__).debug("unexpected_cli_error", exc_info=True)
             if debug_enabled:
                 raise
             err_console.print(
