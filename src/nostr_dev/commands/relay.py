@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 from datetime import UTC, datetime
+from ipaddress import ip_address
 from urllib.parse import urlparse
 
 import typer
@@ -179,6 +180,18 @@ def _format_datetime(value: datetime | None) -> str:
 def _validate_relay_url(url: str) -> str:
     normalized = url.strip()
     parsed = urlparse(normalized)
-    if parsed.scheme != "wss" or not parsed.netloc:
-        raise ConfigError("Relay URL must be a well-formed wss:// URL.")
+    is_local_relay = parsed.scheme == "ws" and _is_loopback(parsed.hostname)
+    if not parsed.hostname or not (parsed.scheme == "wss" or is_local_relay):
+        raise ConfigError(
+            "Relay URL must be a well-formed wss:// URL. Only local relays can use ws://."
+        )
     return normalized
+
+
+def _is_loopback(hostname: str | None) -> bool:
+    if hostname == "localhost":
+        return True
+    try:
+        return ip_address(hostname or "").is_loopback
+    except ValueError:
+        return False
