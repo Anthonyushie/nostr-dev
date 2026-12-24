@@ -21,6 +21,7 @@ from nostr_dev.exceptions import SecretStoreError
 
 SERVICE_NAME = "nostr-dev"
 SECRETS_FILE_NAME = "secrets.enc"
+PASSPHRASE_ENV_VAR = "NOSTR_DEV_SECRETS_PASSPHRASE"
 SCRYPT_LENGTH = 32
 SCRYPT_N = 2**14
 SCRYPT_R = 8
@@ -168,7 +169,9 @@ def get_secret_store(config: AppConfig | None = None) -> SecretStore:
 
 
 def _prompt_passphrase() -> str:
-    passphrase = getpass.getpass("nostr-dev secrets passphrase: ")
+    passphrase = os.environ.get(PASSPHRASE_ENV_VAR) or getpass.getpass(
+        "nostr-dev secrets passphrase: "
+    )
     if not passphrase:
         raise SecretStoreError("A passphrase is required for encrypted file secrets.")
     return passphrase

@@ -179,6 +179,8 @@ def opportunities(
 @handle_command_errors
 def daemon() -> None:
     """Run scheduled GitHub sync as a long-lived process."""
+    interval = load_config().sync_interval_seconds
+    console.print(f"Syncing now, then every {interval} seconds. Press Ctrl+C to stop.")
     start_github_scheduler()
 
 
