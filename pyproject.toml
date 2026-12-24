@@ -1,9 +1,23 @@
 [project]
 name = "nostr-dev"
-version = "1.0.0"
+version = "1.1.0"
 description = "Developer tooling for Nostr workflows."
 readme = "README.md"
-requires-python = ">=3.13"
+requires-python = ">=3.12"
+license = "MIT"
+license-files = ["LICENSE"]
+keywords = ["bitcoin", "cli", "developer-tools", "github", "nostr"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Environment :: Console",
+    "Intended Audience :: Developers",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3 :: Only",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Topic :: Software Development",
+]
 dependencies = [
     "alembic",
     "apscheduler>=3.11,<4",
@@ -19,6 +33,11 @@ dependencies = [
     "tomli-w",
     "typer",
 ]
+
+[project.urls]
+Repository = "https://github.com/Anthonyushie/nostr-dev"
+Issues = "https://github.com/Anthonyushie/nostr-dev/issues"
+Changelog = "https://github.com/Anthonyushie/nostr-dev/blob/main/CHANGELOG.md"
 
 [project.scripts]
 nostr-dev = "nostr_dev.cli:app"
@@ -49,14 +68,14 @@ markers = [
 
 [tool.ruff]
 line-length = 100
-target-version = "py313"
+target-version = "py312"
 src = ["src", "tests"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B"]
 
 [tool.mypy]
-python_version = "3.13"
+python_version = "3.12"
 strict = true
 files = ["src"]
 
