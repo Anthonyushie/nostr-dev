@@ -37,7 +37,17 @@ def local_relay_url() -> Iterator[str]:
     relay.shutdown()
 
 
-def test_publish_then_read_back(local_relay_url: str, tmp_path: Path, monkeypatch) -> None:
+@pytest.mark.parametrize(
+    ("note", "shown"),
+    [
+        ("hello from the test suite", "hello from the test suite"),
+        ("[acme/widget] unbalanced [/b] brackets", "[acme/widget] unbalanced [/b] brackets"),
+        ("escape \x1b]52;c;cm0=\x1b\\codes", "escape ]52;c;cm0=\\codes"),
+    ],
+)
+def test_publish_then_read_back(
+    note: str, shown: str, local_relay_url: str, tmp_path: Path, monkeypatch
+) -> None:
     store = MemorySecretStore()
     monkeypatch.setattr(Path, "home", lambda: tmp_path)
     monkeypatch.setattr("nostr_dev.commands.keys.get_secret_store", lambda: store)
@@ -46,10 +56,10 @@ def test_publish_then_read_back(local_relay_url: str, tmp_path: Path, monkeypatc
 
     for command in (["keygen"], ["relay", "add", local_relay_url.rstrip("/")]):
         assert runner.invoke(app, command).exit_code == 0
-    published = runner.invoke(app, ["publish", "hello from the test suite"])
+    published = runner.invoke(app, ["publish", note])
     events = runner.invoke(app, ["events", "--kind", "1"], env={"COLUMNS": "200"})
 
     assert published.exit_code == 0
     assert "1/1 relays confirmed" in published.stdout
     assert events.exit_code == 0
-    assert "hello from the test suite" in events.stdout
+    assert shown in events.stdout

@@ -17,7 +17,7 @@ from nostr_dev.secrets import get_secret_store
 from nostr_dev.services.nostr import build_text_note_event
 from nostr_dev.services.relay import PublishResult, PublishStatus, RelayPool
 
-console = Console()
+console = Console(markup=False)
 _managed_session = managed_session
 
 

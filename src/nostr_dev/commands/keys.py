@@ -16,7 +16,7 @@ from nostr_dev.models import Key
 from nostr_dev.secrets import SecretStore, get_secret_store
 from nostr_dev.services.nostr import NostrKeyPair, generate_keypair, import_keypair
 
-console = Console()
+console = Console(markup=False)
 _managed_session = managed_session
 
 

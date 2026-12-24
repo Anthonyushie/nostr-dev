@@ -22,7 +22,7 @@ relay_app = typer.Typer(
     help="Manage Nostr relays.",
     no_args_is_help=True,
 )
-console = Console()
+console = Console(markup=False)
 _managed_session = managed_session
 
 

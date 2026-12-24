@@ -43,7 +43,7 @@ github_app = typer.Typer(
 )
 PUBLISH_RETRY_WINDOW = timedelta(days=7)
 
-console = Console()
+console = Console(markup=False)
 _managed_session = managed_session
 logger = structlog.get_logger(__name__)
 

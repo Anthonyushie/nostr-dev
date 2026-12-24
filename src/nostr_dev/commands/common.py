@@ -16,8 +16,9 @@ from nostr_dev.config import load_config
 from nostr_dev.db import create_db_engine, get_session
 from nostr_dev.exceptions import ConfigError, NostrDevError
 
-console = Console()
-err_console = Console(stderr=True)
+# Notes and GitHub titles come from strangers. As markup, a stray "[/b]" would crash the output.
+console = Console(markup=False)
+err_console = Console(stderr=True, markup=False)
 debug_enabled = False
 
 
